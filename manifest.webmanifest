@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "八人匹克球｜輪轉計分",
+  "short_name": "匹克球輪轉",
+  "description": "八人雙打輪轉、自動配對、記錄比分與評分排名。",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#102a27",
+  "theme_color": "#102a27",
+  "icons": [
+    {"src":"./icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},
+    {"src":"./icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}
