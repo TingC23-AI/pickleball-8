@@ -43,8 +43,8 @@ function choose(){
  const streak=P.map((_,i)=>{let n=0;for(let j=session.length-1;j>=0&&allOf(session[j]).includes(i);j--)n++;return n});
  const lastPos=P.map((_,i)=>{for(let j=session.length-1;j>=0;j--)if(allOf(session[j]).includes(i))return j;return-1});
  const usedQuartets=new Set(session.map(g=>allOf(g).slice().sort((a,b)=>a-b).join('-')));
- const partnerCounts=new Map(),opponentCounts=new Map();
- for(const g of session){for(const t of(g.teammates||[[g.A[0],g.A[1]],[g.B[0],g.B[1]]])){const k=pairKey(t[0],t[1]);partnerCounts.set(k,(partnerCounts.get(k)||0)+1)}for(const a of g.A)for(const b of g.B){const k=pairKey(a,b);opponentCounts.set(k,(opponentCounts.get(k)||0)+1)}}
+ const partnerCounts=new Map(),opponentCounts=new Map(),restCounts=new Map();
+ for(const g of session){for(const t of(g.teammates||[[g.A[0],g.A[1]],[g.B[0],g.B[1]]])){const k=pairKey(t[0],t[1]);partnerCounts.set(k,(partnerCounts.get(k)||0)+1)}for(const a of g.A)for(const b of g.B){const k=pairKey(a,b);opponentCounts.set(k,(opponentCounts.get(k)||0)+1)}const inactive=P.map((_,i)=>i).filter(i=>!allOf(g).includes(i));if(inactive.length===2){const k=pairKey(...inactive);restCounts.set(k,(restCounts.get(k)||0)+1)}}
  const candidates=[];
  for(let mask=0;mask<64;mask++){
   if(pop(mask)!==4)continue;
@@ -60,12 +60,14 @@ function choose(){
    const avg=t=>(P[t[0]].rating+P[t[1]].rating)/2,teamDiff=Math.abs(avg(A)-avg(B));
    const recentOpponent=A.reduce((sum,a)=>sum+B.reduce((s,b)=>{const last3=session.slice(-3);return s+last3.reduce((n,g)=>n+((g.A.includes(a)&&g.B.includes(b))||(g.A.includes(b)&&g.B.includes(a))?1:0),0)},0),0);
    const cost=restCost+teamDiff*0.7+Math.random()*0.45;
-   candidates.push({A,B,rest,quad:q.slice().sort((a,b)=>a-b).join('-'),balance,partnerRepeats,opponentRepeats,recentOpponent,sameSetLast,cost});
+   const restRepeats=restCounts.get(pairKey(...rest))||0;
+   candidates.push({A,B,rest,quad:q.slice().sort((a,b)=>a-b).join('-'),balance,partnerRepeats,opponentRepeats,recentOpponent,sameSetLast,restRepeats,cost});
   }
  }
  if(!candidates.length){const active=P.map((_,i)=>i).filter(i=>streak[i]<2).slice(0,4),set=new Set(active);return{A:active.slice(0,2),B:active.slice(2,4),rest:P.map((_,i)=>i).filter(i=>!set.has(i)),round:history.length+1}}
  const keepBest=(items,key)=>{const min=Math.min(...items.map(key));return items.filter(x=>key(x)===min)};
  let pool=keepBest(candidates,c=>c.balance);
+ pool=keepBest(pool,c=>c.restRepeats);
  const fresh=pool.filter(c=>!usedQuartets.has(c.quad));if(fresh.length)pool=fresh;
  pool=keepBest(pool,c=>c.sameSetLast?1:0);
  pool=keepBest(pool,c=>c.partnerRepeats);
