@@ -36,9 +36,45 @@ function newPlayer(name,i){return{name:name||`球員 ${i+1}`,rating:0,wins:0,los
 function rebuildRatings(){state.players=state.players.map(p=>({...p,rating:0,wins:0,losses:0,played:0,last:0}));for(let gi=0;gi<state.games.length;gi++){const g=state.games[gi],A=g.A,B=g.B,sa=g.sa,sb=g.sb;if(!A||!B||!Number.isFinite(sa)||!Number.isFinite(sb))continue;const avg=t=>(state.players[t[0]].rating+state.players[t[1]].rating)/2,ra=avg(A),rb=avg(B),expected=1/(1+Math.pow(10,(rb-ra)*1.15)),actual=sa>sb?1:0,margin=Math.min(1.4,Math.log(Math.abs(sa-sb)+1)/Math.log(g.target||11)),change=.34*(.6+.4*margin)*(actual-expected);state.players.forEach((p,i)=>{const sign=A.includes(i)?1:B.includes(i)?-1:0;if(!sign)return;p.rating=Math.max(0,Math.min(6,p.rating+sign*change));p.played++;p.last=gi+1;if((sa>sb&&sign===1)||(sb>sa&&sign===-1))p.wins++;else p.losses++})}}
 function parseNames(){return $('#bulkNames').value.split(/\r?\n/).map(x=>x.trim().replace(/^\s*\d+\s*[.．、)）:：-]\s*/,'' )).filter(Boolean)}
 function pairKey(a,b){return[a,b].sort((x,y)=>x-y).join('-')}
-function choose(){const P=state.players;if(P.length!==6)return null;const history=state.games,from=Number.isInteger(state.rotationStart)?state.rotationStart:0,session=history.slice(from),allOf=g=>g.all||[...(g.A||[]),...(g.B||[])],counts=P.map((_,i)=>session.filter(g=>allOf(g).includes(i)).length),streak=P.map((_,i)=>{let n=0;for(let j=session.length-1;j>=0&&allOf(session[j]).includes(i);j--)n++;return n}),lastPos=P.map((_,i)=>{for(let j=session.length-1;j>=0;j--)if(allOf(session[j]).includes(i))return j;return-1}),lastGame=history.at(-1),usedQuartets=new Set(session.map(g=>allOf(g).slice().sort((a,b)=>a-b).join('-'))),pairUsed=(a,b)=>history.reduce((n,g)=>n+(g.teammates||[[g.A[0],g.A[1]],[g.B[0],g.B[1]]]).filter(t=>pairKey(t[0],t[1])===pairKey(a,b)).length,0),opposedBefore=(a,b)=>history.reduce((n,g)=>n+((g.A.includes(a)&&g.B.includes(b))||(g.A.includes(b)&&g.B.includes(a))?1:0),0),sameMatchLast=(A,B,g)=>g&&((pairKey(...A)===pairKey(...g.A)&&pairKey(...B)===pairKey(...g.B))||(pairKey(...A)===pairKey(...g.B)&&pairKey(...B)===pairKey(...g.A)));let candidates=[];
-for(let mask=0;mask<64;mask++){if(pop(mask)!==4)continue;const active=P.map((_,i)=>i).filter(i=>mask>>i&1),rest=P.map((_,i)=>i).filter(i=>!(mask>>i&1));if(active.some(i=>streak[i]>=2))continue;const q=active,pairings=[[[q[0],q[1]],[q[2],q[3]]],[[q[0],q[2]],[q[1],q[3]]],[[q[0],q[3]],[q[1],q[2]]]];for(const[A,B]of pairings){const avg=t=>(P[t[0]].rating+P[t[1]].rating)/2,teamDiff=Math.abs(avg(A)-avg(B)),pairRepeats=pairUsed(...A)+pairUsed(...B),oppRepeats=A.reduce((n,a)=>n+B.reduce((m,b)=>m+opposedBefore(a,b),0),0),samePartnerLast=lastGame&&(lastGame.teammates||[]).some(t=>pairKey(...t)===pairKey(...A)||pairKey(...t)===pairKey(...B)),sameSetLast=lastGame&&allOf(lastGame).slice().sort((a,b)=>a-b).join('-')===q.slice().sort((a,b)=>a-b).join('-'),sameLast=sameMatchLast(A,B,lastGame),gapCost=active.reduce((sum,x)=>{if(lastPos[x]<0)return sum-.8;const gap=session.length-1-lastPos[x];if(gap===0)return sum+3.6;if(gap<=2)return sum;return sum-.9*Math.min(4,gap-2)},0),projected=counts.map((n,x)=>n+(active.includes(x)?1:0)),mean=projected.reduce((a,b)=>a+b,0)/6,balance=projected.reduce((s,n)=>s+(n-mean)*(n-mean),0)*6,cost=balance+gapCost+pairRepeats*16+(samePartnerLast?22:0)+oppRepeats*3+(sameLast?12:0)+(sameSetLast?18:0)+teamDiff*1.2+Math.random()*.14;candidates.push({A,B,rest,quad:q.slice().sort((a,b)=>a-b).join('-'),cost})}}
-const fresh=candidates.filter(c=>!usedQuartets.has(c.quad));if(fresh.length)candidates=fresh;if(!candidates.length){const active=P.map((_,i)=>i).filter(i=>streak[i]<2).slice(0,4),set=new Set(active);return{A:active.slice(0,2),B:active.slice(2,4),rest:P.map((_,i)=>i).filter(i=>!set.has(i)),round:history.length+1}}const base=Math.min(...candidates.map(c=>c.cost)),temperature=4.8,total=candidates.reduce((sum,c)=>sum+(c.weight=Math.exp(-Math.min(60,(c.cost-base)/temperature))),0);let roll=Math.random()*total;for(const c of candidates){roll-=c.weight;if(roll<=0)return{...c,round:history.length+1}}return{...candidates[0],round:history.length+1}}
+function choose(){
+ const P=state.players;if(P.length!==6)return null;
+ const history=state.games,from=Number.isInteger(state.rotationStart)?state.rotationStart:0,session=history.slice(from),allOf=g=>g.all||[...(g.A||[]),...(g.B||[])];
+ const counts=P.map((_,i)=>session.filter(g=>allOf(g).includes(i)).length);
+ const streak=P.map((_,i)=>{let n=0;for(let j=session.length-1;j>=0&&allOf(session[j]).includes(i);j--)n++;return n});
+ const lastPos=P.map((_,i)=>{for(let j=session.length-1;j>=0;j--)if(allOf(session[j]).includes(i))return j;return-1});
+ const usedQuartets=new Set(session.map(g=>allOf(g).slice().sort((a,b)=>a-b).join('-')));
+ const partnerCounts=new Map(),opponentCounts=new Map();
+ for(const g of session){for(const t of(g.teammates||[[g.A[0],g.A[1]],[g.B[0],g.B[1]]])){const k=pairKey(t[0],t[1]);partnerCounts.set(k,(partnerCounts.get(k)||0)+1)}for(const a of g.A)for(const b of g.B){const k=pairKey(a,b);opponentCounts.set(k,(opponentCounts.get(k)||0)+1)}}
+ const candidates=[];
+ for(let mask=0;mask<64;mask++){
+  if(pop(mask)!==4)continue;
+  const active=P.map((_,i)=>i).filter(i=>mask>>i&1),rest=P.map((_,i)=>i).filter(i=>!(mask>>i&1));
+  if(active.some(i=>streak[i]>=2))continue;
+  const q=active,pairings=[[[q[0],q[1]],[q[2],q[3]]],[[q[0],q[2]],[q[1],q[3]]],[[q[0],q[3]],[q[1],q[2]]]];
+  for(const[A,B]of pairings){
+   const projected=counts.map((n,i)=>n+(active.includes(i)?1:0)),balance=projected.reduce((sum,n)=>sum+n*n,0);
+   const partnerRepeats=(partnerCounts.get(pairKey(...A))||0)+(partnerCounts.get(pairKey(...B))||0);
+   const opponentRepeats=A.reduce((sum,a)=>sum+B.reduce((s,b)=>s+(opponentCounts.get(pairKey(a,b))||0),0),0);
+   const lastSet=history.at(-1)&&allOf(history.at(-1)).slice().sort((a,b)=>a-b).join('-'),sameSetLast=lastSet===q.slice().sort((a,b)=>a-b).join('-');
+   const restCost=active.reduce((sum,i)=>{if(lastPos[i]<0)return sum-1;const gap=session.length-1-lastPos[i];if(gap===0)return sum+1.5;if(gap===1)return sum-0.8;if(gap===2)return sum+0.4;return sum+1.2*Math.min(3,gap-2)},0);
+   const avg=t=>(P[t[0]].rating+P[t[1]].rating)/2,teamDiff=Math.abs(avg(A)-avg(B));
+   const recentOpponent=A.reduce((sum,a)=>sum+B.reduce((s,b)=>{const last3=session.slice(-3);return s+last3.reduce((n,g)=>n+((g.A.includes(a)&&g.B.includes(b))||(g.A.includes(b)&&g.B.includes(a))?1:0),0)},0),0);
+   const cost=restCost+teamDiff*0.7+Math.random()*0.45;
+   candidates.push({A,B,rest,quad:q.slice().sort((a,b)=>a-b).join('-'),balance,partnerRepeats,opponentRepeats,recentOpponent,sameSetLast,cost});
+  }
+ }
+ if(!candidates.length){const active=P.map((_,i)=>i).filter(i=>streak[i]<2).slice(0,4),set=new Set(active);return{A:active.slice(0,2),B:active.slice(2,4),rest:P.map((_,i)=>i).filter(i=>!set.has(i)),round:history.length+1}}
+ const keepBest=(items,key)=>{const min=Math.min(...items.map(key));return items.filter(x=>key(x)===min)};
+ let pool=keepBest(candidates,c=>c.balance);
+ const fresh=pool.filter(c=>!usedQuartets.has(c.quad));if(fresh.length)pool=fresh;
+ pool=keepBest(pool,c=>c.sameSetLast?1:0);
+ pool=keepBest(pool,c=>c.partnerRepeats);
+ pool=keepBest(pool,c=>c.recentOpponent);
+ pool=keepBest(pool,c=>c.opponentRepeats);
+ const base=Math.min(...pool.map(c=>c.cost)),temperature=2.2,total=pool.reduce((sum,c)=>sum+(c.weight=Math.exp(-Math.min(40,(c.cost-base)/temperature))),0);let roll=Math.random()*total;
+ for(const c of pool){roll-=c.weight;if(roll<=0)return{...c,round:history.length+1}}
+ return{...pool[0],round:history.length+1};
+}
 function pop(n){let c=0;for(;n;n&=n-1)c++;return c}
 function render(){state.targetScore=Number(state.targetScore)===21?21:11;state.deuce=state.deuce===false?false:true;const active=state.started&&state.current;$('#matchPanel').classList.toggle('hidden',!state.started);$('#ratingPanel').classList.toggle('hidden',!state.started);$('#historyPanel').classList.toggle('hidden',!state.started);if(!active)return;$('#targetScore').value=String(state.targetScore);$('#deuceRule').value=state.deuce?'deuce':'standard';$('#scoreHint').textContent=state.deuce?'先達目標分數，並需領先 2 分才算獲勝。':'先達目標分數即可獲勝，不需領先 2 分。';const c=state.current;$('#roundLabel').textContent=`第 ${state.games.length+1} 場　·　${state.games.length} 場已完成`;$('#teams').innerHTML=teamHtml(c.A,'A 隊')+'<div class="vs">VS</div>'+teamHtml(c.B,'B 隊');$('#rest').innerHTML=`本場輪休：<b>${c.rest.map(i=>esc(state.players[i].name)).join('、')}</b>`;$('#scoreA').value='';$('#scoreB').value='';$('#matchErr').textContent='';const ranked=state.players.slice().sort((a,b)=>b.rating-a.rating||b.wins-a.wins||a.name.localeCompare(b.name,'zh-Hant'));$('#ratings').innerHTML=ranked.map((p,i)=>{const idx=state.players.indexOf(p),total=state.games.reduce((n,g)=>n+(g.A.includes(idx)?g.sa:g.B.includes(idx)?g.sb:0),0);return`<div class="rate"><strong>${i+1}. ${esc(p.name)}</strong><br><small>${p.wins} 勝 · ${p.losses} 敗 · 總分 ${total}</small></div>`}).join('');$('#history').innerHTML=state.games.length?state.games.slice().reverse().map((g,j)=>`<div class="game"><div><b>第 ${state.games.length-j} 場</b>　${esc(state.players[g.A[0]]?.name||'')}＋${esc(state.players[g.A[1]]?.name||'')} <span>對</span> ${esc(state.players[g.B[0]]?.name||'')}＋${esc(state.players[g.B[1]]?.name||'')}</div><b>${g.sa} : ${g.sb}</b></div>`).join(''):'<div class="empty">記錄第一場後會顯示在這裡。</div>'}
 function teamHtml(t,label){return`<div class="team"><div class="teamlabel">${label}</div><div class="names">${esc(state.players[t[0]].name)} <span style="color:#89a49a">＋</span> ${esc(state.players[t[1]].name)}</div></div>`}
